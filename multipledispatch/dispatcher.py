@@ -408,14 +408,43 @@ def source(func):
     return s
 
 
+class BoundMethodDispatcher(object):
+    """A bound method dispatcher that captures a specific instance.
+
+    Returned by ``MethodDispatcher.__get__`` so that each attribute lookup
+    produces an independent object that holds its own ``obj`` reference.
+    This ensures that storing ``bound = obj.method`` and later calling
+    ``bound(...)`` always dispatches to the correct instance, even after
+    ``other_obj.method`` has been accessed in the meantime.
+    """
+
+    __slots__ = ("dispatcher", "obj", "cls")
+
+    def __init__(self, dispatcher, obj, cls):
+        self.dispatcher = dispatcher
+        self.obj = obj
+        self.cls = cls
+
+    def __call__(self, *args, **kwargs):
+        types = tuple([type(arg) for arg in args])
+        func = self.dispatcher.dispatch(*types)
+        if not func:
+            raise NotImplementedError(
+                "Could not find signature for %s: <%s>"
+                % (self.dispatcher.name, str_signature(types))
+            )
+        return func(self.obj, *args, **kwargs)
+
+    def __repr__(self):
+        return "<bound %s of %r>" % (self.dispatcher, self.obj)
+
+
 class MethodDispatcher(Dispatcher):
     """Dispatch methods based on type signature
 
     See Also:
         Dispatcher
     """
-
-    __slots__ = ("obj", "cls")
 
     @classmethod
     def get_func_params(cls, func):
@@ -424,19 +453,7 @@ class MethodDispatcher(Dispatcher):
             return itl.islice(sig.parameters.values(), 1, None)
 
     def __get__(self, instance, owner):
-        self.obj = instance
-        self.cls = owner
-        return self
-
-    def __call__(self, *args, **kwargs):
-        types = tuple([type(arg) for arg in args])
-        func = self.dispatch(*types)
-        if not func:
-            raise NotImplementedError(
-                "Could not find signature for %s: <%s>"
-                % (self.name, str_signature(types))
-            )
-        return func(self.obj, *args, **kwargs)
+        return BoundMethodDispatcher(self, instance, owner)
 
 
 def str_signature(sig):

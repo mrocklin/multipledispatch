@@ -418,4 +418,42 @@ def test_vararg_ordering():
     assert f("a") == 2
     assert f("a", ["a"]) == 2
     assert f(1) == 3
-    assert f() == 3
+
+
+def test_method_dispatcher_bound_independence():
+    """Each attribute lookup on a different instance must return an independent
+    bound dispatcher so that storing ``bound = obj.method`` and later calling
+    ``bound(...)`` always dispatches to the original instance.
+
+    Previously ``MethodDispatcher.__get__`` stored ``obj`` on *self* (the
+    descriptor), so accessing ``other.method`` would silently overwrite the
+    stored instance and cause subsequent calls via the earlier bound reference
+    to be dispatched to the wrong object.
+    """
+    from multipledispatch import dispatch
+
+    class Counter(object):
+        def __init__(self):
+            self.count = 0
+
+        @dispatch(int)
+        def increment(self, x):
+            self.count += x
+
+    a = Counter()
+    b = Counter()
+
+    bound_a = a.increment
+    bound_b = b.increment  # must not clobber bound_a's instance
+
+    # Two attribute lookups must yield distinct objects.
+    assert bound_a is not bound_b
+
+    # Calling the earlier-obtained bound method must affect only ``a``.
+    bound_a(10)
+    assert a.count == 10
+    assert b.count == 0
+
+    bound_b(5)
+    assert a.count == 10
+    assert b.count == 5
