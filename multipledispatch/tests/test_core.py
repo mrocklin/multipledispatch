@@ -216,3 +216,80 @@ def test_methods_multiple_dispatch():
     assert foo.f(A(), A()) == 1
     assert foo.f(A(), C()) == 2
     assert foo.f(C(), C()) == 2
+
+
+def test_staticmethod_dispatch():
+    class PlusOne(object):
+        @staticmethod
+        @orig_dispatch(int)
+        def do(n):
+            return n + 1
+
+        @staticmethod
+        @orig_dispatch(float)
+        def do(n):
+            return n + 1.0
+
+    class MinusOne(object):
+        @staticmethod
+        @orig_dispatch(int)
+        def do(n):
+            return n - 1
+
+        @staticmethod
+        @orig_dispatch(float)
+        def do(n):
+            return n - 1.0
+
+    assert PlusOne.do(1) == 2
+    assert PlusOne.do(1.5) == 2.5
+    assert PlusOne().do(1) == 2
+    assert MinusOne.do(1) == 0
+    assert MinusOne.do(1.5) == 0.5
+    assert MinusOne().do(1) == 0
+
+
+def test_staticmethod_does_not_collide_with_function():
+    from multipledispatch.core import global_namespace
+
+    try:
+
+        @orig_dispatch(int)
+        def static_collision_test(n):
+            return n * 10
+
+        @orig_dispatch(float)
+        def static_collision_test(n):
+            return n * 20
+
+        class PlusOne(object):
+            @staticmethod
+            @orig_dispatch(int)
+            def static_collision_test(n):
+                return n + 1
+
+        assert static_collision_test(2) == 20
+        assert static_collision_test(2.0) == 40.0
+        assert PlusOne.static_collision_test(2) == 3
+        assert raises(NotImplementedError, lambda: PlusOne.static_collision_test(2.0))
+    finally:
+        global_namespace.pop("static_collision_test", None)
+
+
+def test_staticmethod_dispatch_custom_namespace():
+    ns = dict()
+
+    class PlusOne(object):
+        @staticmethod
+        @orig_dispatch(int, namespace=ns)
+        def do(n):
+            return n + 1
+
+    class MinusOne(object):
+        @staticmethod
+        @orig_dispatch(int, namespace=ns)
+        def do(n):
+            return n - 1
+
+    assert PlusOne.do(1) == 2
+    assert MinusOne.do(1) == 0

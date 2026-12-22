@@ -55,11 +55,21 @@ def dispatch(*types, **kwargs):
 
     def _df(func):
         name = func.__name__
+        caller_frame = inspect.currentframe()
+        caller_frame = caller_frame.f_back if caller_frame is not None else None
 
         if ismethod(func):
-            dispatcher = inspect.currentframe().f_back.f_locals.get(
+            caller_locals = caller_frame.f_locals if caller_frame is not None else {}
+            dispatcher = caller_locals.get(
                 name,
                 MethodDispatcher(name),
+            )
+        elif _in_class_body(caller_frame):
+            existing = caller_frame.f_locals.get(name)
+            if isinstance(existing, staticmethod):
+                existing = existing.__get__(None, object)
+            dispatcher = (
+                existing if isinstance(existing, Dispatcher) else Dispatcher(name)
             )
         else:
             if name not in namespace:
@@ -70,6 +80,16 @@ def dispatch(*types, **kwargs):
         return dispatcher
 
     return _df
+
+
+def _in_class_body(frame):
+    """Return True if frame corresponds to a class definition body."""
+    if frame is None:
+        return False
+    locals_ = frame.f_locals
+    if locals_ is frame.f_globals:
+        return False
+    return "__module__" in locals_ and "__qualname__" in locals_
 
 
 def ismethod(func):
