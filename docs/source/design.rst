@@ -136,8 +136,6 @@ The ``dispatch`` decorator hides the creation and manipulation of
 
 .. code::
 
-    # f = Dispatcher('f')  # no need to create Dispatcher ahead of time
-
     @dispatch(int)
     def f(x):
         return x + 1
@@ -151,6 +149,16 @@ appropriate ``Dispatcher`` object to which it adds the new
 signature/function. When it encounters a new function name it creates a
 new ``Dispatcher`` object and stores name/Dispatcher pair in a namespace
 for future reference.
+
+For module-level functions, use one registration style for each operation.
+When you create a standalone ``Dispatcher('f')``, register all the overloads
+with ``@f.register(...)``. When you use ``@dispatch(...)``, give all the
+overloads the same function name and use the same namespace.
+
+For example, adding an ``@dispatch(float)`` function named ``f`` after
+registering ``int`` on a standalone ``Dispatcher('f')`` rebinds ``f`` to the
+namespace's dispatcher. Calling ``f(1)`` then raises ``NotImplementedError``
+if that namespace has no ``int`` overload for ``f``.
 
 .. code::
 
